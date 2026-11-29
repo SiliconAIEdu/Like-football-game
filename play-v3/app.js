@@ -1,4 +1,4 @@
-import {diveEnvelope,beginDivePlant} from './keeper-biomechanics.js?v=1';
+import {diveEnvelope,beginDivePlant} from './keeper-biomechanics.js?v=2';
 import {KEEPER_DIVE_SECONDS,KEEPER_RECOVERY_SECONDS,keeperCanDive,tickKeeperRecovery} from './keeper-timing.js';
 import {randomShotStarts} from './shot-starts.js?v=1';
 let shotStarts=[];
@@ -7,7 +7,7 @@ import * as THREE from 'three';
 import {QUICK_KICK_START,RonaldoDribble} from './ronaldo-motion.js?v=3w';
 import {Locomotion,sampleRoot,rootInWorld,wrapAngle} from './locomotion.js?v=3j';
 import {players,buildRoster,cardDesign} from './roster.js?v=haaland-v1';
-import {FootballWorld} from './world.js?v=haaland-dive-v1';
+import {FootballWorld} from './world.js?v=keeper-reach-v2';
 import {MatchAudio} from './audio.js?v=3j';
 import {clamp,flight,flightPoint,inGoal,sweptContact,movingContact,GRAVITY,randomRefScenarios,randomKeeperTargets,shotTarget,BEST_POWER_MIN,BEST_POWER_MAX,GOAL_Z,strikeRoot} from './rules.js?v=keeper-random-v3';
 const $=s=>document.querySelector(s),screens=[...document.querySelectorAll('.screen')],audio=new MatchAudio(),keys=new Set();
@@ -315,11 +315,13 @@ function startDive(keeper,direction,profile=lowDive,distance=profile.distance){
  keeper.diveReach={
   target:new THREE.Vector3(position.x+direction*1.55,1.15,position.z+.32),
   weight:0,
+  direction,
   distance,
   profile
  };
  if(keeper===world.player)velocity.x=0;
- const action=direction===0?'jumpsave':direction>0?'divemirror':'dive';
+ const sideAction=profile===highDive?'highdive':'dive';
+ const action=direction===0?'jumpsave':sideAction+(direction>0?'mirror':'');
  const duration=keeper.actions[action]?.getClip().duration||.86;
  world.setSpeed(keeper,duration/KEEPER_DIVE_SECONDS);
  world.animate(keeper,action,true,true);

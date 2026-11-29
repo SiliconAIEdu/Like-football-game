@@ -17,7 +17,7 @@ export function solveLimb(upper,lower,end,target,pole){
  const a=upper.getWorldPosition(v(0,0,0)),b=lower.getWorldPosition(v(0,0,0)),c=end.getWorldPosition(v(0,0,0));const l1=a.distanceTo(b),l2=b.distanceTo(c);if(Math.min(l1,l2)<1e-5)return;
  const d=target.clone().sub(a),distance=Math.max(Math.abs(l1-l2)+1e-4,Math.min(d.length(),(l1+l2)*.965));d.normalize();let bend=pole.clone().sub(a);bend.addScaledVector(d,-bend.dot(d));if(bend.lengthSq()<1e-8){bend=v(0,0,1).addScaledVector(d,-d.z);}bend.normalize();const along=(l1*l1-l2*l2+distance*distance)/(2*distance);const elbow=a.clone().addScaledVector(d,along).addScaledVector(bend,Math.sqrt(Math.max(0,l1*l1-along*along)));aim(upper,lower,elbow);aim(lower,end,a.clone().addScaledVector(d,distance));
 }
-export function biomechanicalKeeperClips(scene,directions=[-1,1]){
+export function biomechanicalKeeperClips(scene,directions=[-1,1],high=false){
  return directions.map(direction=>{
   const rig=skeletonCopy(scene);rig.updateMatrixWorld(true);const nodes=[];rig.traverse(n=>{if(/^(Root|pelvis|spine_\d+|neck_\d+|head|clavicle_[lr]|scapula_[lr]|deltoid_[lr]|upperarm_[lr]|lowerarm_[lr]|hand_[lr]|thigh_[lr]|calf_[lr]|foot_[lr]|ball_[lr])$/.test(n.name))nodes.push(n)});
   const get=n=>rig.getObjectByName(n),pelvis=get('pelvis'),chest=get('spine_03');if(!pelvis||!chest)throw new Error('Missing goalkeeper torso bones');
@@ -27,7 +27,7 @@ export function biomechanicalKeeperClips(scene,directions=[-1,1]){
    const t=f/frames,e=diveEnvelope(t);times.push(t*DIVE_DURATION);for(const n of nodes){n.position.copy(rest.get(n).p);n.quaternion.copy(rest.get(n).q)}rig.updateMatrixWorld(true);
    const load=smooth(0,.13,t)*(1-smooth(.19,.34,t)),drop=(direction===0?.12:.82)*leg*e.land;
    worldPosition(pelvis,hip.clone().add(v(0,-.12*leg*load-drop,0)));
-   const tilt=new T.Quaternion().setFromAxisAngle(v(0,0,1),-direction*(1.23*e.lean));worldRotation(pelvis,tilt.clone().multiply(rest.get(pelvis).world));
+   const tilt=new T.Quaternion().setFromAxisAngle(v(0,0,1),-direction*((high?.68:1.23)*e.lean));worldRotation(pelvis,tilt.clone().multiply(rest.get(pelvis).world));
    // Prepare both feet; the far leg extends first, the near leg follows.
    for(const [side,sign] of [['l',1],['r',-1]]){
     const upper=get('thigh_'+side),lower=get('calf_'+side),foot=get('foot_'+side);if(!upper||!lower||!foot)continue;
@@ -37,7 +37,13 @@ export function biomechanicalKeeperClips(scene,directions=[-1,1]){
    }
    for(const [side,sign] of [['l',1],['r',-1]]){
     const upper=get('upperarm_'+side),lower=get('lowerarm_'+side),hand=get('hand_'+side);if(!upper||!lower||!hand)continue;
-    const center=chest.getWorldPosition(v(0,0,0));const ready=center.clone().add(v(sign*.16*scale,-.25*scale,.30*scale));const reach=center.clone().add(v(direction*.56*scale+sign*.09*scale,(direction===0?.40:.12)*scale,.48*scale));const target=ready.lerp(reach,e.reach);
+    const center=chest.getWorldPosition(v(0,0,0));const ready=center.clone().add(v(sign*.16*scale,-.25*scale,.30*scale));const shoulder=upper.getWorldPosition(v(0,0,0));
+    // Reach from the leading shoulder; the trailing elbow stays flexed for balance.
+    let reach;
+    if(direction===0)reach=center.clone().add(v(sign*.15*scale,.58*scale,.24*scale));
+    else if(sign===direction)reach=shoulder.add(v(direction*(high?.41:.66)*scale,(high?.58:.08)*scale,.23*scale));
+    else reach=shoulder.add(v(direction*.19*scale,(high?.09:-.09)*scale,.32*scale));
+    const target=ready.lerp(reach,e.reach);
     const pole=center.clone().add(v(sign*.32*scale,-.32*scale,.38*scale));solveLimb(upper,lower,hand,target,pole);
     // Wrist continues the forearm; no backwards palm flip from the old Dive clip.
     const forearm=hand.getWorldPosition(v(0,0,0)).sub(lower.getWorldPosition(v(0,0,0))).normalize();const bind=rest.get(hand).world.clone(),localLong=rest.get(hand).point.clone().sub(rest.get(lower).point).normalize();const world=bind.clone();const delta=new T.Quaternion().setFromUnitVectors(localLong,forearm);worldRotation(hand,delta.multiply(world));
@@ -45,7 +51,7 @@ export function biomechanicalKeeperClips(scene,directions=[-1,1]){
    }
    for(const n of nodes){const a=tracks.get(n);a.p.push(...n.position.toArray());a.q.push(...n.quaternion.toArray())}
   }
-  return new T.AnimationClip(direction===0?'JumpSave':direction<0?'Dive':'DiveMirror',DIVE_DURATION,nodes.flatMap(n=>[new T.QuaternionKeyframeTrack(n.name+'.quaternion',times,tracks.get(n).q),new T.VectorKeyframeTrack(n.name+'.position',times,tracks.get(n).p)]));
+  return new T.AnimationClip(direction===0?'JumpSave':(high?'HighDive':'Dive')+(direction>0?'Mirror':''),DIVE_DURATION,nodes.flatMap(n=>[new T.QuaternionKeyframeTrack(n.name+'.quaternion',times,tracks.get(n).q),new T.VectorKeyframeTrack(n.name+'.position',times,tracks.get(n).p)]));
  });
 }
 export function beginDivePlant(actor,direction){actor.model.updateMatrixWorld(true);actor.divePlant={direction,feet:{}};for(const side of ['l','r']){const foot=actor.model.getObjectByName('foot_'+side);if(foot)actor.divePlant.feet[side]=foot.getWorldPosition(v(0,0,0));}}
